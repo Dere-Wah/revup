@@ -682,3 +682,77 @@ def parse_pull_request_url(pull_request: str) -> GitHubPullRequestParams:
     name = m.group("name")
     number = int(m.group("number"))
     return GitHubPullRequestParams(github_url=github_url, owner=owner, name=name, number=number)
+
+
+async def squash_merge_pull_request(
+    github_ep: github.GitHubEndpoint,
+    pr_id: str,
+    commit_headline: Optional[str] = None,
+    commit_body: Optional[str] = None,
+) -> Optional[str]:
+    """
+    Squash and merge a pull request via GitHub GraphQL API.
+    Returns the merge commit OID if successful, None otherwise.
+    """
+    input_dict: Dict[str, Any] = {
+        "pullRequestId": pr_id,
+        "mergeMethod": "SQUASH",
+    }
+    if commit_headline:
+        input_dict["commitHeadline"] = commit_headline
+    if commit_body:
+        input_dict["commitBody"] = commit_body
+
+    mutation_str = """
+        mutation ($input: MergePullRequestInput!) {
+            mergePullRequest(input: $input) {
+                pullRequest {
+                    merged
+                    mergeCommit {
+                        oid
+                    }
+                }
+            }
+        }"""
+
+    try:
+        result = await github_ep.graphql(mutation_str, input=input_dict)
+        merge_data = result["data"]["mergePullRequest"]["pullRequest"]
+        if merge_data["merged"] and merge_data["mergeCommit"]:
+            return merge_data["mergeCommit"]["oid"]
+        return None
+    except Exception as e:
+        logging.warning(f"Failed to squash merge PR: {e}")
+        return None
+
+
+async def update_pull_request_base(
+    github_ep: github.GitHubEndpoint,
+    pr_id: str,
+    new_base_ref: str,
+) -> bool:
+    """
+    Update the base branch of a pull request.
+    Returns True if successful.
+    """
+    mutation_str = """
+        mutation ($input: UpdatePullRequestInput!) {
+            updatePullRequest(input: $input) {
+                pullRequest {
+                    id
+                }
+            }
+        }"""
+
+    try:
+        await github_ep.graphql(
+            mutation_str,
+            input={
+                "pullRequestId": pr_id,
+                "baseRefName": new_base_ref,
+            },
+        )
+        return True
+    except Exception as e:
+        logging.warning(f"Failed to update PR base: {e}")
+        return False

@@ -201,6 +201,10 @@ async def main() -> int:
         add_help=False,
     )
     amend_parser = subparsers.add_parser("amend", aliases=["commit"], add_help=False)
+    squash_merge_parser = subparsers.add_parser(
+        "squash-merge",
+        add_help=False,
+    )
     config_parser = subparsers.add_parser(
         "config",
         add_help=False,
@@ -215,10 +219,11 @@ async def main() -> int:
         amend_parser,
         cherry_pick_parser,
         restack_parser,
+        squash_merge_parser,
         upload_parser,
     ]
 
-    for p in [upload_parser, restack_parser, amend_parser]:
+    for p in [upload_parser, restack_parser, amend_parser, squash_merge_parser]:
         # Some args are used by both upload and restack
         p.add_argument("--help", "-h", action=HelpAction, nargs=0)
         p.add_argument("--base-branch", "-b")
@@ -253,6 +258,16 @@ async def main() -> int:
     upload_parser.add_argument("--head", default="HEAD")
 
     restack_parser.add_argument("--topicless-last", "-t", action="store_true")
+
+    squash_merge_parser.add_argument("topic", nargs="?")
+    squash_merge_parser.add_argument("--skip-confirm", "-s", action="store_true")
+    squash_merge_parser.add_argument("--dry-run", "-d", action="store_true")
+    squash_merge_parser.add_argument("--status", "-t", action="store_true")
+    squash_merge_parser.add_argument("--delete-branch", "-D", action="store_true")
+    squash_merge_parser.add_argument("--uploader")
+    squash_merge_parser.add_argument(
+        "--branch-format", choices=["user+branch", "user", "branch", "none"], default="user+branch"
+    )
 
     amend_parser.add_argument("ref_or_topic", nargs="?")
     amend_parser.add_argument("--edit", "-s", default=True, action="store_true")
@@ -403,6 +418,18 @@ async def main() -> int:
                 github_ep=github_ep,
                 repo_info=repo_info,
                 fork_info=fork_info,
+            )
+
+        elif args.cmd == "squash-merge":
+            from revup import squash_merge
+
+            return await squash_merge.main(
+                args=args,
+                git_ctx=git_ctx,
+                github_ep=github_ep,
+                repo_info=repo_info,
+                fork_info=fork_info,
+                conf=conf.get_config(),
             )
 
     return 1
